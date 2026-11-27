@@ -52,6 +52,9 @@ datasets/
 *.jpeg
 *.png
 
+# Journaux locaux (événements, potentiellement sensibles)
+logs/
+
 # Environnement et secrets
 .env
 .env.*
