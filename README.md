@@ -2,7 +2,7 @@
 
 > Système défensif **low-cost** de détection précoce de drones — **usage civil et humanitaire uniquement**.
 
-**État : v0.1 — ossature initiale.** Ce dépôt contient la structure du projet. Aucune capacité de détection opérationnelle n'est encore livrée.
+**État : v0.1 — module `vision` v1 livré.** Capture caméra, détection YOLO locale, suivi d'objets et journal d'événements sont implémentés. Les modules `model` (entraînement) et `interface` (dashboard) restent à construire.
 
 ## ⚠️ Avertissement d'usage défensif
 
@@ -54,23 +54,67 @@ Le projet privilégie :
 ```text
 .
 ├── doombreaker/
-│   ├── vision/       # capture et détection
-│   ├── model/        # entraînement et export YOLO
-│   ├── interface/    # dashboard tactique (affichage et alertes)
-│   ├── data/         # données locales, non versionnées (voir .gitignore)
-│   ├── docs/         # cadrage, protocole de test, éthique
-│   └── tests/        # tests automatisés
-├── LICENSE           # Apache-2.0
+│   ├── vision/
+│   │   ├── __main__.py   # CLI : python -m doombreaker.vision
+│   │   ├── camera.py     # webcam / vidéo locale + reconnexion
+│   │   ├── detector.py   # YOLO chargé depuis le disque
+│   │   ├── tracker.py    # suivi IoU, identifiants stables
+│   │   ├── events.py     # Detection, Event, journal JSONL
+│   │   └── __init__.py
+│   ├── model/
+│   │   └── weights/      # modèles locaux, non versionnés
+│   ├── interface/        # dashboard tactique (à implémenter)
+│   ├── data/             # données locales, non versionnées
+│   ├── docs/             # cadrage, protocole de test, éthique
+│   └── tests/            # tests automatisés
+├── logs/                 # events.jsonl, non versionné
+├── LICENSE               # Apache-2.0
 └── README.md
 ```
 
-## Démarrage
+## Utilisation
 
-La structure est en place ; l'environnement de développement et les dépendances seront ajoutés dans une prochaine itération.
+### Installation
 
-Prérequis envisagés : Python 3.11+, PyTorch/Ultralytics (entraînement), OpenCV (capture), un calculateur edge pour le déploiement cible.
+```bash
+python3 -m pip install opencv-python ultralytics pytest
+```
 
-Les données, modèles entraînés et fichiers d'environnement ne sont **pas versionnés** : voir `.gitignore`.
+### Modèle
+
+Placez un fichier de poids **local** dans `doombreaker/model/weights/` (par exemple `yolov8n.pt`, modèle COCO pré-entraîné en attendant un modèle dédié). Le chemin est paramétrable via `--model`. Le programme n'effectue **aucun téléchargement** et n'accepte aucune source réseau : récupérez le modèle manuellement une seule fois, puis déposez-le dans ce dossier.
+
+### Lancer la détection
+
+```bash
+# Webcam index 0
+python3 -m doombreaker.vision --source 0
+
+# Vidéo locale (sans caméra), 20 images max, seuil de confiance 0,4
+python3 -m doombreaker.vision --source chemin/video.mp4 --confidence 0.4 --max-frames 20
+```
+
+Options utiles : `--model`, `--confidence`, `--iou`, `--device`, `--width/--height/--fps`, `--log`, `--iou-track`, `--max-age`, `--reconnect-attempts`, `--quiet`.
+
+Chaque image produit une ligne sur la sortie standard et un événement dans `logs/events.jsonl` :
+
+```json
+{"id": "…", "timestamp": "2026-11-27T12:00:00+00:00", "source": "0", "frame": 0, "detections": [{"label": "person", "confidence": 0.87, "bbox": [120.0, 44.0, 310.0, 402.0], "timestamp": "2026-11-27T12:00:00+00:00", "track_id": 1}]}
+```
+
+Le champ `label` est la classe brute fournie par YOLO : aucune désignation de cible, aucune action automatique. Si le flux caméra tombe, une reconnexion est tentée automatiquement (`--reconnect-attempts`, `--reconnect-delay`).
+
+### Tests
+
+```bash
+python3 -m pytest doombreaker/tests -q
+```
+
+Les tests couvrent `events.py` et `tracker.py` et ne nécessitent ni caméra ni modèle.
+
+### Confidentialité
+
+Entrées et sorties restent sur la machine : aucun appel réseau, aucun envoi d'image, journal local uniquement. Données, modèles et journaux ne sont **pas versionnés** (voir `.gitignore`).
 
 ## Licence
 
