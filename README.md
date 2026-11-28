@@ -114,6 +114,8 @@ Le jeu de test est généré une seule fois : son empreinte SHA-256 est enregist
 
 Les poids initiaux doivent être déposés localement dans `doombreaker/model/weights/` (par exemple `yolov8n.pt`) : aucun téléchargement de modèle n'est effectué. Les poids entraînés y sont sauvegardés sous `doombreaker_v1.pt`. Pour la détection en direct, le chemin est paramétrable via `--model`.
 
+Résultats mesurés de la v1 et limites du protocole : [`doombreaker/docs/resultats/limites_v1.md`](doombreaker/docs/resultats/limites_v1.md). Le test ne contient que des drones et 182 de ses 214 images proviennent de vidéos déjà vues en entraînement : le mAP50 mesuré n'est pas une preuve de généralisation.
+
 ### Lancer la détection
 
 ```bash
