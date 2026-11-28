@@ -92,6 +92,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="vérifie les préconditions sans évaluer")
     args = parser.parse_args(argv)
 
+    load_sources()  # valide notamment la présence d'une licence pour chaque source
     test_sha256 = verify_test_split()
     data_yaml = MERGED_DIR / "data.yaml"
     if not data_yaml.is_file():
