@@ -1,0 +1,16 @@
+{
+  "precision": 0.8639824319633808,
+  "rappel": 0.7314814814814815,
+  "map50": 0.8097951405655612,
+  "map50_95": 0.4110785242348601,
+  "graine": 42,
+  "jeu_test_sha256": "104cb38093e4d0c02d3b9bde446eea1647fe371cb846379f8b802527b923748f",
+  "classes": [
+    "drone",
+    "bird",
+    "airplane",
+    "person",
+    "vehicle",
+    "false_positive"
+  ]
+}
