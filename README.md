@@ -2,7 +2,7 @@
 
 > Système défensif **low-cost** de détection précoce de drones — **usage civil et humanitaire uniquement**.
 
-**État : v0.1 — module `vision` v1 livré.** Capture caméra, détection YOLO locale, suivi d'objets et journal d'événements sont implémentés. Les modules `model` (entraînement) et `interface` (dashboard) restent à construire.
+**État : v0.1 — modules `vision` et `model` livrés.** Capture caméra, détection YOLO locale, suivi d'objets, journal d'événements et chaîne d'entraînement (données → fusion → entraînement → évaluation) sont implémentés. Le module `interface` (dashboard) reste à construire.
 
 ## ⚠️ Avertissement d'usage défensif
 
@@ -62,7 +62,12 @@ Le projet privilégie :
 │   │   ├── events.py     # Detection, Event, journal JSONL
 │   │   └── __init__.py
 │   ├── model/
-│   │   └── weights/      # modèles locaux, non versionnés
+│   │   ├── datasets.py   # téléchargement et fusion depuis sources.yaml
+│   │   ├── sources.yaml  # liste explicite des datasets et licences
+│   │   ├── prepare.py    # conversion YOLO et mapping des 6 classes
+│   │   ├── train.py      # entraînement Ultralytics, graine fixe
+│   │   ├── evaluate.py   # précision, rappel, mAP50, matrice de confusion
+│   │   └── weights/      # poids locaux, non versionnés
 │   ├── interface/        # dashboard tactique (à implémenter)
 │   ├── data/             # données locales, non versionnées
 │   ├── docs/             # cadrage, protocole de test, éthique
@@ -80,13 +85,9 @@ Le projet privilégie :
 python3 -m pip install opencv-python ultralytics pytest
 ```
 
-### Modèle
+### Jeux de données et entraînement (v1)
 
-Placez un fichier de poids **local** dans `doombreaker/model/weights/` (par exemple `yolov8n.pt`, modèle COCO pré-entraîné en attendant un modèle dédié). Le chemin est paramétrable via `--model`. Le programme n'effectue **aucun téléchargement** et n'accepte aucune source réseau : récupérez le modèle manuellement une seule fois, puis déposez-le dans ce dossier.
-
-### Jeux de données (v1)
-
-La liste autorisée est dans [`doombreaker/model/sources.yaml`](doombreaker/model/sources.yaml) : **seules les entrées avec `download: true` sont récupérées**.
+La liste autorisée est dans [`doombreaker/model/sources.yaml`](doombreaker/model/sources.yaml) : **seules les entrées avec `download: true` sont récupérées**, et toute entrée sans licence fait échouer la chaîne.
 
 | Dataset | Licence | Format | Classes conservées | Séparation | Images |
 |---|---|---|---|---|---|
@@ -96,11 +97,22 @@ La liste autorisée est dans [`doombreaker/model/sources.yaml`](doombreaker/mode
 \* Notes de licence détaillées dans `sources.yaml` : conflit entre la fiche Zenodo (CC BY 4.0) et le `data.yaml` intégré (Roboflow « Private »), et filtre des images COCO aux licences 4/7/8 compatibles avec Apache-2.0.
 
 ```bash
-python3 -m doombreaker.model.prepare_data --dry-run   # affiche la liste sans télécharger
-python3 -m doombreaker.model.prepare_data             # télécharge puis fusionne
+python3 -m pip install ultralytics        # nécessaire uniquement pour train / evaluate
+
+python3 -m doombreaker.model.datasets --dry-run    # affiche la liste sans télécharger
+python3 -m doombreaker.model.datasets              # télécharge, extrait et fusionne
+python3 -m doombreaker.model.prepare --dry-run     # affiche le plan de conversion
+python3 -m doombreaker.model.prepare               # convertit en YOLO et fige le test
+python3 -m doombreaker.model.train --dry-run       # vérifie les garde-fous
+python3 -m doombreaker.model.train --epochs 50     # entraîne avec la graine fixe 42
+python3 -m doombreaker.model.evaluate              # métriques et matrice de confusion
 ```
 
-Résultat : `doombreaker/data/merged/` avec `train/`, `val/`, `test/`, `data.yaml` et `manifest.json`. Les archives restent en cache dans `doombreaker/data/raw/`. Tout ce contenu est **non versionné** (voir `.gitignore`).
+Le jeu fusionné est dans `doombreaker/data/merged/` (`train/`, `val/`, `test/`, `data.yaml`, `manifest.json`) ; les archives sont en cache dans `doombreaker/data/raw/`. **Toutes les données brutes et fusionnées sont non versionnées** (voir `.gitignore`).
+
+Le jeu de test est généré une seule fois : son empreinte SHA-256 est enregistrée dans [`doombreaker/docs/resultats/test_split.sha256`](doombreaker/docs/resultats/test_split.sha256). `train.py` vérifie cette empreinte, fournit un `data.yaml` sans clé `test` et refuse tout chevauchement d'images entre train/val et le test. `evaluate.py` vérifie la même empreinte avant de mesurer précision, rappel, mAP50 et mAP50-95, puis écrit `metriques.json`, `matrice_confusion.csv` et `matrice_confusion.png` dans `doombreaker/docs/resultats/`.
+
+Les poids initiaux doivent être déposés localement dans `doombreaker/model/weights/` (par exemple `yolov8n.pt`) : aucun téléchargement de modèle n'est effectué. Les poids entraînés y sont sauvegardés sous `doombreaker_v1.pt`. Pour la détection en direct, le chemin est paramétrable via `--model`.
 
 ### Lancer la détection
 
