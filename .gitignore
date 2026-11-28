@@ -35,8 +35,8 @@ checkpoints/
 outputs/
 
 # Jeux de données et médias (non versionnés)
-data/*
-!data/.gitkeep
+doombreaker/data/**
+!doombreaker/data/.gitkeep
 datasets/
 *.csv
 *.jsonl
