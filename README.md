@@ -84,6 +84,24 @@ python3 -m pip install opencv-python ultralytics pytest
 
 Placez un fichier de poids **local** dans `doombreaker/model/weights/` (par exemple `yolov8n.pt`, modèle COCO pré-entraîné en attendant un modèle dédié). Le chemin est paramétrable via `--model`. Le programme n'effectue **aucun téléchargement** et n'accepte aucune source réseau : récupérez le modèle manuellement une seule fois, puis déposez-le dans ce dossier.
 
+### Jeux de données (v1)
+
+La liste autorisée est dans [`doombreaker/model/sources.yaml`](doombreaker/model/sources.yaml) : **seules les entrées avec `download: true` sont récupérées**.
+
+| Dataset | Licence | Format | Classes conservées | Séparation | Images |
+|---|---|---|---|---|---|
+| Visual drone detection (Zenodo) | CC BY 4.0 * | YOLO | drone | train / val / test | 1502 / 429 / 214 |
+| COCO 2017 val | annotations CC BY 4.0, images Flickr * | COCO JSON | bird, airplane, person, vehicle, false_positive | val réparti 80/20 | 853 |
+
+\* Notes de licence détaillées dans `sources.yaml` : conflit entre la fiche Zenodo (CC BY 4.0) et le `data.yaml` intégré (Roboflow « Private »), et filtre des images COCO aux licences 4/7/8 compatibles avec Apache-2.0.
+
+```bash
+python3 -m doombreaker.model.prepare_data --dry-run   # affiche la liste sans télécharger
+python3 -m doombreaker.model.prepare_data             # télécharge puis fusionne
+```
+
+Résultat : `doombreaker/data/merged/` avec `train/`, `val/`, `test/`, `data.yaml` et `manifest.json`. Les archives restent en cache dans `doombreaker/data/raw/`. Tout ce contenu est **non versionné** (voir `.gitignore`).
+
 ### Lancer la détection
 
 ```bash
