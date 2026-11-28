@@ -35,6 +35,7 @@ checkpoints/
 outputs/
 
 # Jeux de données et médias (non versionnés)
+data/
 doombreaker/data/**
 !doombreaker/data/.gitkeep
 datasets/
@@ -51,6 +52,10 @@ datasets/
 *.jpg
 *.jpeg
 *.png
+
+# Résultats d'évaluation versionnés (matrice de confusion)
+!doombreaker/docs/resultats/*.png
+!doombreaker/docs/resultats/*.csv
 
 # Journaux locaux (événements, potentiellement sensibles)
 logs/
