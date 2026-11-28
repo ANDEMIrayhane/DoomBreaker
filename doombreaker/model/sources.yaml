@@ -1,0 +1,104 @@
+# Liste explicite et vérifiée des jeux de données autorisés pour DoomBreaker v1.
+# Règle : aucun téléchargement hors de cette liste (voir model/prepare_data.py).
+# Les entrées avec `download: false` sont documentées mais jamais récupérées automatiquement.
+
+version: 1
+
+classes_v1:
+  - drone
+  - bird
+  - airplane
+  - person
+  - vehicle
+  - false_positive
+
+datasets:
+  - name: zenodo_visual_drone_detection
+    url: "https://zenodo.org/api/records/15632958/files/Visual%20drone%20detection.v2i.yolov11_no_augmentation.zip/content"
+    page: "https://zenodo.org/records/15632958"
+    license: "CC-BY-4.0"
+    license_usage: "Recherche/académique et usage commercial autorisés avec attribution."
+    license_note: "CONFLIT À SIGNALER : la fiche Zenodo déclare CC BY 4.0, mais le data.yaml intégré à l'archive indique Roboflow license: Private. Ne pas publier les images sans trancher ce conflit."
+    format: "YOLO .txt (export Roboflow YOLOv11)"
+    kind: yolo
+    classes_kept: [drone]
+    images_per_class: "drone: 1502 images train / 429 val / 214 test (2147 boîtes au total)"
+    splits: {train: true, val: true, test: true}
+    download: true
+    archive: "zenodo_visual_drone_detection.zip"
+    note: "Images RGB non augmentées, 141 Mo. Classe unique drone (id 0)."
+
+  - name: coco2017_val
+    url: "http://images.cocodataset.org/zips/val2017.zip"
+    annotations_url: "http://images.cocodataset.org/annotations/annotations_trainval2017.zip"
+    page: "https://cocodataset.org/#download"
+    transport_note: "HTTPS échoue sur images.cocodataset.org (certificat invalide) : URL officielle en HTTP utilisée."
+    license: "CC-BY-4.0 (annotations) + Flickr (images)"
+    license_usage: "Recherche/académique autorisé pour toutes les licences ; images ~70% BY-NC."
+    license_note: "Filtre volontaire aux seules licences d'images 4 (BY), 7 (sans copyright connu) et 8 (US Gov) : compatibles avec la licence Apache-2.0 du dépôt. Ajouter 1,2,3,5,6 dans allowed_license_ids pour un usage recherche seule."
+    allowed_license_ids: [4, 7, 8]
+    format: "COCO JSON (bbox [x, y, w, h] en pixels)"
+    kind: coco
+    classes_kept: [bird, airplane, person, vehicle, false_positive]
+    images_per_class: "853 images retenues : person 484, vehicle 156, bird 24, airplane 17 avec une classe conservée ; 298 images supplémentaires labellisées false_positive à partir d'objets COCO hors classes v1"
+    splits: {train: false, val: true, test: false}
+    download: true
+    archive: "coco_val2017.zip"
+    annotations_archive: "coco_annotations_trainval2017.zip"
+    note: "5000 images de validation réparties 80/20 en train/val par le script (jeu test COCO sans annotations publiques). Mapping COCO : car/bus/truck/motorcycle/bicycle -> vehicle ; frisbee/sports ball/umbrella -> false_positive ; objets sans classe conservée -> false_positive (max 3 boîtes)."
+
+  # Candidats documentés, non téléchargés automatiquement.
+  - name: birdrone
+    url: "https://ieee-dataport.org/documents/birdrone"
+    license: "CC BY (version non précisée sur la fiche)"
+    license_usage: "Recherche/académique autorisé avec attribution."
+    format: "YOLOv8 .txt"
+    classes_kept: [drone, bird]
+    images_per_class: "drone: 2617 images, bird: 353 images (2970 au total)"
+    splits: {train: true, val: true, test: false}
+    download: false
+    reason: "Téléchargement manuel (compte IEEE DataPort requis)."
+
+  - name: afrl_drone_bird_detector_v3
+    url: "https://universe.roboflow.com/afrl/drone-bird-detector/dataset/3"
+    license: "non explicitée (Roboflow indique « Open Source Dataset »)"
+    license_usage: "À confirmer avant tout usage : licence non vérifiable sur la page publique."
+    format: "YOLO .txt et COCO JSON"
+    classes_kept: [drone, bird]
+    images_per_class: "5820 images au total (répartition par classe non publiée)"
+    splits: {train: true, val: true, test: true}
+    download: false
+    reason: "Licence non vérifiée et clé API Roboflow nécessaire."
+
+  - name: anti_uav300
+    url: "https://github.com/ZhaoJ9014/Anti-UAV"
+    license: "MIT pour le code ; conditions propres aux données sur Google Drive"
+    license_usage: "Publication académique prévue par les auteurs ; accès aux fichiers via Google Drive."
+    format: "JSON par image (vidéos RGB/IR, suivi)"
+    classes_kept: [drone]
+    images_per_class: "318 paires vidéo RGB/IR, ~585.9k boîtes (article)"
+    splits: {train: true, val: true, test: true}
+    download: false
+    reason: "Données vidéo restreintes et format suivi : conversion lourde pour la v1."
+
+  - name: seraphim_drone_detection
+    url: "https://huggingface.co/datasets/lgrzybowski/seraphim-drone-detection-dataset"
+    license: "CC-BY-4.0"
+    license_usage: "Recherche/académique et usage commercial autorisés avec attribution."
+    format: "YOLO .txt (images 640x640)"
+    classes_kept: [drone]
+    images_per_class: "drone: 83483 images (75134 train / 8349 test)"
+    splits: {train: true, val: false, test: true}
+    download: false
+    reason: "Environ 7,5 Go : redondant avec Zenodo pour la v1."
+
+  - name: pathikg_drone_detection
+    url: "https://huggingface.co/datasets/pathikg/drone-detection-dataset"
+    license: "MIT"
+    license_usage: "Recherche/académique et usage commercial autorisés."
+    format: "COCO JSON dans des fichiers Parquet"
+    classes_kept: [drone]
+    images_per_class: "drone: 51446 train + 2625 test images"
+    splits: {train: true, val: false, test: true}
+    download: false
+    reason: "Environ 4,7 Go : retenu pour une v2 si besoin de diversité."
