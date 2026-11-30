@@ -1,12 +1,12 @@
 # v1 — mesures brutes et limites du protocole
 
-Date : 2026-11-28. Toutes les valeurs ci-dessous sont celles produites par les
+Date : 2026-11-30 (run local v1 20 epochs). Toutes les valeurs ci-dessous sont celles produites par les
 scripts, sans correction ni sélection a posteriori.
 
 ## Protocole réellement exécuté
 
 - Jeu de test figé : `test_split.sha256` = `104cb38093e4d0c02d3b9bde446eea1647fe371cb846379f8b802527b923748f`, 214 images / 216 instances, **uniquement des drones** (source Zenodo).
-- Entraînement : YOLOv8n initialisé depuis `model/weights/yolov8n.pt`, 5 époques au total à 320 px, graine 42, CPU 2 cœurs. Le meilleur checkpoint est sélectionné sur `val`.
+- Entraînement : YOLOv8n initialisé depuis `model/weights/yolov8n.pt`, **20 époques** au total à 320 px, graine 42, CPU 2 cœurs. Le meilleur checkpoint est sélectionné sur `val`. Poids initiaux `yolov8n.pt` obtenus manuellement avec autorisation utilisateur ; poids entraînés `doombreaker_v1.pt` **non versionnés**.
 - Évaluation : `python3 -m doombreaker.model.evaluate --imgsz 320 --batch 16`, sur le split `test` figé, sans ajustement de seuil.
 - Aucune image de test n'est présente en train/val (vérification par empreinte SHA-256 des fichiers). Les poids ne sont pas versionnés (`*.pt` ignoré).
 
@@ -14,15 +14,15 @@ scripts, sans correction ni sélection a posteriori.
 
 | Mesure | Valeur |
 |---|---|
-| Précision (box) | 0,86398 |
-| Rappel (box) | 0,73148 |
-| mAP50 | 0,80980 |
-| mAP50-95 | 0,41108 |
+| Précision (box) | 0,91494 |
+| Rappel (box) | 0,80556 |
+| mAP50 | 0,87175 |
+| mAP50-95 | 0,48074 |
 
 La matrice de confusion est fournie dans `matrice_confusion.csv` et
 `matrice_confusion.png` (6 classes + fond).
 
-## Réserve importante sur ce 0,81
+## Réserve importante sur ce 0,87
 
 Le test est **propre au sens du fichier** (aucune image identique entre les
 splits), mais il n'est **pas indépendant au sens de la scène** :
@@ -38,7 +38,9 @@ proches de celles vues à l'entraînement. **Il ne doit pas être présenté com
 généralisation à de nouvelles vidéos.** Un protocole par vidéo (groupes
 disjoints) reste à mettre en place pour une mesure opposable.
 
-## Mesures de validation par classe (checkpoint sélectionné sur `val`)
+## Mesures de validation par classe — historique v1 5 époques (checkpoint sélectionné sur `val`)
+
+Ces valeurs proviennent du premier run v1 5 époques ; elles ne sont pas régénérées pour le run 20 epochs et ne sont pas indépendantes.
 
 627 images, 1258 instances, 320 px. La validation a servi à choisir le
 checkpoint : ces valeurs ne sont pas indépendantes non plus.
@@ -55,11 +57,11 @@ checkpoint : ces valeurs ne sont pas indépendantes non plus.
 
 ## Ce que la v1 sait faire, et ce qu'elle ne sait pas encore faire
 
-- **Drones** : détection effective et stable dans le domaine Zenodo (mAP50 0,81
-  sur le test figé, rappel 0,73 ; mAP50 0,80 sur la validation). C'est la seule
+- **Drones** : détection effective et stable dans le domaine Zenodo (mAP50 0,872
+  sur le test figé run 20 epochs, rappel 0,806). C'est la seule
   classe réellement mesurée sur le test.
-- **Personnes** : détection partielle (mAP50 0,32, rappel 0,30 en validation).
-- **Véhicules** : faible (mAP50 0,16, rappel 0,18).
+- **Personnes** : détection partielle historique (mAP50 0,32, rappel 0,30 en validation run 5 epochs).
+- **Véhicules** : faible historique (mAP50 0,16, rappel 0,18, validation run 5 epochs).
 - **Oiseaux / avions** : non démontré (1 à 7 images de validation, rappel nul).
 - **Réduction des fausses alertes** : pas encore acquise. La classe
   `false_positive` a un rappel de 0,057 et un mAP50 de 0,12 en validation, et
