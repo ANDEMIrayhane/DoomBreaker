@@ -2,7 +2,7 @@
 
 > Système défensif **low-cost** de détection précoce de drones — **usage civil et humanitaire uniquement**.
 
-**État : v0.1 — modules `vision` et `model` livrés.** Capture caméra, détection YOLO locale, suivi d'objets, journal d'événements et chaîne d'entraînement (données → fusion → entraînement → évaluation) sont implémentés. Le module `interface` (dashboard) reste à construire.
+**État : v0.1 — modules `vision`, `model` et `interface` livrés.** Capture caméra, détection YOLO locale, suivi d'objets, journal d'événements, chaîne d'entraînement (données → fusion → entraînement → évaluation) et tableau de bord local (événements + alertes défensives, hors-ligne) sont implémentés.
 
 ## ⚠️ Avertissement d'usage défensif
 
@@ -45,7 +45,7 @@ Le projet privilégie :
 
 - contre-mesures actives (brouillage, leurrage, interception, neutralisation) ;
 - intégration avec des systèmes d'armes ou de contrainte ;
-- reconnaissance faciale, suivi de personnes ou collecte de données personnelles ;
+- reconnaissance faciale ou suivi de personnes sans mise à jour explicite de `doombreaker/docs/ethique.md`, besoin de sécurité documenté, proportionnalité et cadre légal ;
 - décision automatique de riposte, qu'elle qu'en soit la nature ;
 - collecte ou publication de jeux de données réels non anonymisés.
 
@@ -68,7 +68,7 @@ Le projet privilégie :
 │   │   ├── train.py      # entraînement Ultralytics, graine fixe
 │   │   ├── evaluate.py   # précision, rappel, mAP50, matrice de confusion
 │   │   └── weights/      # poids locaux, non versionnés
-│   ├── interface/        # dashboard tactique (à implémenter)
+│   ├── interface/        # tableau de bord local : événements + alertes défensives (texte/HTML, hors-ligne)
 │   ├── data/             # données locales, non versionnées
 │   ├── docs/             # cadrage, protocole de test, éthique
 │   └── tests/            # tests automatisés
@@ -136,13 +136,33 @@ Chaque image produit une ligne sur la sortie standard et un événement dans `lo
 
 Le champ `label` est la classe brute fournie par YOLO : aucune désignation de cible, aucune action automatique. Si le flux caméra tombe, une reconnexion est tentée automatiquement (`--reconnect-attempts`, `--reconnect-delay`).
 
+### Tableau de bord (`interface`)
+
+Affiche les événements du journal local et des **alertes défensives** (aucun réseau, aucune action automatique ; **une alerte n'est pas une certitude**, l'opérateur humain reste seul décisionnaire ; ce module n'ajoute ni reconnaissance ni suivi, ni désignation de cible). Sortie texte terminal ou **HTML statique autonome**.
+
+```bash
+# Texte terminal
+python3 -m doombreaker.interface --log logs/events.jsonl
+
+# N derniers événements
+python3 -m doombreaker.interface --log logs/events.jsonl --recent 10
+
+# HTML statique autonome (CSS inline, aucune ressource externe)
+python3 -m doombreaker.interface --log logs/events.jsonl --format html --out dashboard.html
+
+# Réglages d'affichage des alertes (filtre d'affichage, PAS un seuil d'acceptation validé ; voir docs/protocole_test.md)
+python3 -m doombreaker.interface --log logs/events.jsonl --alert-label drone --alert-confidence 0.6
+```
+
+Sans `--out`, la sortie va sur la sortie standard. Journal absent → tableau de bord vide, sans erreur. API Python : `snapshot_from_log`, `build_snapshot`, `render_text`, `render_html`, `Alert`, `DashboardSnapshot` dans `doombreaker.interface`.
+
 ### Tests
 
 ```bash
 python3 -m pytest doombreaker/tests -q
 ```
 
-Les tests couvrent `events.py` et `tracker.py` et ne nécessitent ni caméra ni modèle.
+Les tests couvrent `events.py`, `tracker.py` et `interface/` et ne nécessitent ni caméra ni modèle.
 
 ### Confidentialité
 

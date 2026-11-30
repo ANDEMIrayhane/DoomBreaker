@@ -46,7 +46,7 @@ def confusion_matrix(results: Any) -> tuple[list[str], list[list[int]]]:
 def write_confusion_csv(names: list[str], values: list[list[int]]) -> Path:
     path = RESULTS_DIR / "matrice_confusion.csv"
     with path.open("w", encoding="utf-8", newline="") as output:
-        writer = csv.writer(output)
+        writer = csv.writer(output, lineterminator="\n")
         writer.writerow(["réel \\ prédit", *names])
         for name, row in zip(names, values):
             writer.writerow([name, *row])
