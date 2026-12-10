@@ -1,11 +1,11 @@
 """Tests d'intégration du pipeline sans caméra, modèle ou OpenCV réel."""
 
-from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 
 from doombreaker.vision.events import Detection, EventLog
+from doombreaker.vision import pipeline as pipeline_module
 from doombreaker.vision.pipeline import PipelineError, VisionPipeline
 
 
@@ -116,10 +116,36 @@ def test_pipeline_callback_can_stop_cleanly() -> None:
     assert source.closed is True
 
 
-def test_pipeline_reports_measurable_performance() -> None:
+def test_pipeline_reports_measurable_performance(monkeypatch: pytest.MonkeyPatch) -> None:
+    # run start, frame 0 start/end, frame 1 start/end, run end.
+    clock = iter((10.0, 10.001, 10.002, 10.003, 10.004, 10.010))
+    monkeypatch.setattr(pipeline_module.time, "perf_counter", lambda: next(clock))
     pipeline = VisionPipeline(detector=SequenceDetector())
     stats = pipeline.run(FakeSource([object(), object()]), source_name="synthetic", max_frames=2)
 
-    assert stats.fps > 0
-    assert stats.average_latency_ms >= 0
-    assert stats.elapsed_seconds >= 0
+    assert stats.elapsed_seconds == pytest.approx(0.010)
+    assert stats.fps == pytest.approx(200.0)
+    assert stats.average_latency_ms == pytest.approx(1.0)
+
+
+def test_pipeline_returns_zero_fps_for_subthreshold_duration(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = iter((20.0, 20.0, 20.0, 20.0, 20.0, 20.0 + 5e-10))
+    monkeypatch.setattr(pipeline_module.time, "perf_counter", lambda: next(clock))
+    stats = VisionPipeline(detector=SequenceDetector()).run(
+        FakeSource([object(), object()]), source_name="synthetic", max_frames=2
+    )
+
+    assert stats.elapsed_seconds == pytest.approx(5e-10)
+    assert stats.fps == 0.0
+    assert stats.average_latency_ms == 0.0
+
+
+def test_pipeline_returns_zero_fps_for_zero_duration(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pipeline_module.time, "perf_counter", lambda: 30.0)
+    stats = VisionPipeline(detector=SequenceDetector()).run(
+        FakeSource([object(), object()]), source_name="synthetic", max_frames=2
+    )
+
+    assert stats.elapsed_seconds == 0.0
+    assert stats.fps == 0.0
+    assert stats.average_latency_ms == 0.0

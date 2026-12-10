@@ -18,6 +18,7 @@ from .tracker import SimpleTracker
 
 Annotator = Callable[[Any, Sequence[Detection]], Any]
 FrameCallback = Callable[["ProcessedFrame"], bool | None]
+MIN_MEASURABLE_DURATION_SECONDS = 1e-9
 
 
 class PipelineError(RuntimeError):
@@ -36,18 +37,24 @@ class PipelineStats:
     total_processing_seconds: float = 0.0
     started_at: datetime | None = None
     finished_at: datetime | None = None
+    monotonic_started: float | None = None
+    monotonic_finished: float | None = None
 
     @property
     def elapsed_seconds(self) -> float:
-        if self.started_at is None:
+        if self.monotonic_started is None:
             return 0.0
-        end = self.finished_at or utc_now()
-        return max(0.0, (end - self.started_at).total_seconds())
+        end = self.monotonic_finished
+        if end is None:
+            return max(0.0, time.perf_counter() - self.monotonic_started)
+        return max(0.0, end - self.monotonic_started)
 
     @property
     def fps(self) -> float:
         elapsed = self.elapsed_seconds
-        return self.frames_processed / elapsed if elapsed > 0 else 0.0
+        if elapsed < MIN_MEASURABLE_DURATION_SECONDS:
+            return 0.0
+        return self.frames_processed / elapsed
 
     @property
     def average_latency_ms(self) -> float:
@@ -113,7 +120,7 @@ class VisionPipeline:
             self.event_log.append(event)
             self.stats.events_written += 1
 
-        elapsed = time.perf_counter() - started
+        elapsed = max(0.0, time.perf_counter() - started)
         self.stats.frames_processed += 1
         self.stats.total_processing_seconds += elapsed
         output_frame = self.annotator(frame, tracked) if self.annotator else frame
@@ -142,7 +149,10 @@ class VisionPipeline:
         if max_empty_reads <= 0:
             raise ValueError("max_empty_reads doit être strictement positif")
 
-        self.stats = PipelineStats(started_at=utc_now())
+        self.stats = PipelineStats(
+            started_at=utc_now(),
+            monotonic_started=time.perf_counter(),
+        )
         frame_index = 0
         empty_reads = 0
         try:
@@ -163,6 +173,7 @@ class VisionPipeline:
                         break
         finally:
             self.stats.finished_at = utc_now()
+            self.stats.monotonic_finished = time.perf_counter()
         return self.stats
 
     @staticmethod
