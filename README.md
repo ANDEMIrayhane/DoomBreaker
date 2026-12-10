@@ -56,10 +56,11 @@ Le projet privilégie :
 ├── doombreaker/
 │   ├── vision/
 │   │   ├── __main__.py   # CLI : python -m doombreaker.vision
-│   │   ├── camera.py     # webcam / vidéo locale + reconnexion
+│   │   ├── camera.py     # webcam / vidéo locale / RTSP + reconnexion
 │   │   ├── detector.py   # YOLO chargé depuis le disque
 │   │   ├── tracker.py    # suivi IoU, identifiants stables
 │   │   ├── events.py     # Detection, Event, journal JSONL
+│   │   ├── pipeline.py   # acquisition → détection → tracking → événements
 │   │   └── __init__.py
 │   ├── model/
 │   │   ├── datasets.py   # téléchargement et fusion depuis sources.yaml
@@ -82,8 +83,29 @@ Le projet privilégie :
 ### Installation
 
 ```bash
-python3 -m pip install opencv-python ultralytics pytest
+python -m venv .venv
+# Windows PowerShell
+.\.venv\Scripts\Activate.ps1
+# Windows cmd.exe : .venv\Scripts\activate.bat
+python -m pip install --upgrade pip
+python -m pip install -e ".[vision,training,dev]"
 ```
+
+Le paquet de base ne charge ni OpenCV ni Ultralytics à l'import. Les options
+`vision`, `training`, `desktop` et `dev` ajoutent respectivement les dépendances
+nécessaires. Pour une installation complète avec l'interface desktop, utiliser
+`python -m pip install -e ".[all]"`.
+
+Les tests se lancent depuis la racine du dépôt :
+
+```bash
+python -m pytest
+```
+
+Le développement de la v2 introduit des contrats internes sans dépendance
+matérielle dans `doombreaker/core/`. Ils séparent les adaptateurs de capture,
+de détection, de traitement facial et de registre de modèles. Le traitement
+facial reste hors service tant que son module dédié n'est pas implémenté.
 
 ### Jeux de données et entraînement (v1)
 
@@ -124,9 +146,24 @@ python3 -m doombreaker.vision --source 0
 
 # Vidéo locale (sans caméra), 20 images max, seuil de confiance 0,4
 python3 -m doombreaker.vision --source chemin/video.mp4 --confidence 0.4 --max-frames 20
+
+# Flux RTSP, avec reconnexion configurée par les options dédiées
+python3 -m doombreaker.vision --source rtsp://camera.example/live --reconnect-attempts 5
 ```
 
-Options utiles : `--model`, `--confidence`, `--iou`, `--device`, `--width/--height/--fps`, `--log`, `--iou-track`, `--max-age`, `--reconnect-attempts`, `--quiet`.
+Options utiles : `--model`, `--confidence`, `--iou`, `--device`, `--width/--height/--fps`, `--log`, `--iou-track`, `--max-age`, `--reconnect-attempts`, `--reconnect-delay`, `--quiet`.
+
+Les sources acceptées sont un index de webcam, un fichier vidéo local ou une
+URL `rtsp://`/`rtsps://`. Les flux réseau ne sont ouverts que lorsque
+l'opérateur les configure explicitement.
+
+La boucle de traitement est implémentée dans `doombreaker.vision.pipeline`.
+Le modèle YOLO est construit une seule fois avant la séquence. Chaque image
+valide est normalisée, détectée, suivie et écrite sous forme d'événement
+structuré. `--display` ajoute les bounding boxes, scores et identifiants de
+tracking dans une fenêtre OpenCV. La sortie finale indique le nombre d'images,
+le FPS mesuré et la latence moyenne ; ces mesures décrivent le pipeline
+technique et ne constituent pas une mesure de qualité de reconnaissance.
 
 Chaque image produit une ligne sur la sortie standard et un événement dans `logs/events.jsonl` :
 
