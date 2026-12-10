@@ -3,33 +3,33 @@
 Exemples :
     python -m doombreaker.vision --source 0
     python -m doombreaker.vision --source video.mp4 --confidence 0.4
+    python -m doombreaker.vision --source rtsp://camera.local/live
 
-Toutes les entrées et sorties sont locales : caméra ou fichier vidéo en
-entrée, journal JSONL sur le disque en sortie. Aucun appel réseau.
+La caméra, le fichier vidéo ou le flux RTSP sont traités localement ; seul le
+flux configuré par l'utilisateur est lu. Le journal JSONL reste sur le disque.
 """
 
 from __future__ import annotations
 
 import argparse
-import sys
-import time
 from pathlib import Path
 from typing import Sequence
 
-from .camera import VideoFileSource, create_source
+from .camera import create_source
 from .detector import DEFAULT_MODEL_PATH, Detector
-from .events import DEFAULT_EVENT_LOG_PATH, Event, EventLog
+from .events import DEFAULT_EVENT_LOG_PATH, EventLog
+from .pipeline import VisionPipeline, annotate_frame
 from .tracker import SimpleTracker
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Détection locale d'objets sur webcam ou vidéo (aucun réseau)."
+        description="Détection locale sur webcam, fichier vidéo ou flux RTSP."
     )
     parser.add_argument(
         "--source",
         default="0",
-        help="index de webcam (ex. 0) ou chemin d'une vidéo locale",
+        help="index webcam, chemin vidéo local ou URL rtsp:// / rtsps://",
     )
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL_PATH, help="modèle YOLO local")
     parser.add_argument("--confidence", type=float, default=0.5, help="seuil de confiance (0-1)")
@@ -42,10 +42,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--iou-track", type=float, default=0.3, help="IoU minimale pour le suivi")
     parser.add_argument("--max-age", type=int, default=5, help="images conservées sans détection")
     parser.add_argument("--max-frames", type=int, default=None, help="nombre maximal d'images")
-    parser.add_argument("--max-failures", type=int, default=10, help="échecs caméra avant arrêt")
+    parser.add_argument("--max-failures", type=int, default=3, help="lectures vides avant arrêt")
     parser.add_argument("--reconnect-delay", type=float, default=0.5, help="pause entre reconnexions")
     parser.add_argument("--reconnect-attempts", type=int, default=5, help="tentatives de reconnexion")
     parser.add_argument("--quiet", action="store_true", help="n'affiche pas les détections")
+    parser.add_argument("--display", action="store_true", help="affiche les images annotées dans une fenêtre OpenCV")
     return parser
 
 
@@ -68,36 +69,41 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     tracker = SimpleTracker(iou_threshold=args.iou_track, max_age=args.max_age)
     log = EventLog(args.log)
+    pipeline = VisionPipeline(
+        detector=detector,
+        tracker=tracker,
+        event_log=log,
+        annotator=annotate_frame if args.display else None,
+    )
 
-    frame_index = 0
-    failures = 0
-    with source, log:
-        while args.max_frames is None or frame_index < args.max_frames:
-            frame = source.read()
-            if frame is None:
-                if isinstance(source, VideoFileSource):
-                    break  # fin normale de la vidéo
-                failures += 1
-                if failures >= args.max_failures:
-                    print("Flux caméra indisponible : arrêt.", file=sys.stderr)
-                    break
-                time.sleep(0.1)
-                continue
+    def on_frame(result: object) -> bool:
+        if not args.display:
+            return True
+        import cv2
 
-            failures = 0
-            detections = detector.detect(frame)
-            tracked = tracker.update(detections)
-            log.append(Event(detections=tuple(tracked), source=str(args.source), frame=frame_index))
+        processed = result  # type: ignore[assignment]
+        cv2.imshow("DoomBreaker — Live Vision", processed.frame)
+        return (cv2.waitKey(1) & 0xFF) != 27
 
-            if not args.quiet:
-                summary = ", ".join(
-                    f"{item.label}:{item.confidence:.2f}#{item.track_id}" for item in tracked
-                ) or "aucune détection"
-                print(f"image {frame_index}: {summary}")
-            frame_index += 1
+    try:
+        stats = pipeline.run(
+            source,
+            source_name=str(args.source),
+            max_frames=args.max_frames,
+            max_empty_reads=args.max_failures,
+            on_frame=on_frame if args.display else None,
+        )
+    finally:
+        if args.display:
+            import cv2
+
+            cv2.destroyAllWindows()
 
     if not args.quiet:
-        print(f"Terminé : {frame_index} image(s), journal : {log.path}")
+        print(
+            f"Terminé : {stats.frames_processed} image(s), journal : {log.path}, "
+            f"{stats.fps:.2f} FPS, latence moyenne {stats.average_latency_ms:.2f} ms"
+        )
     return 0
 
 
