@@ -107,6 +107,38 @@ matérielle dans `doombreaker/core/`. Ils séparent les adaptateurs de capture,
 de détection, de traitement facial et de registre de modèles. Le traitement
 facial reste hors service tant que son module dédié n'est pas implémenté.
 
+### Control Center desktop
+
+La Phase 3 ajoute une application PySide6 réellement connectée aux services
+locaux :
+
+```bash
+python -m pip install -e ".[all]"
+python -m doombreaker.app
+# ou
+doombreaker-desktop
+```
+
+Sous Windows, `scripts\\install_windows.ps1` crée `.venv` et installe les
+dépendances. Le lancement se fait ensuite avec `scripts\\run_desktop.bat`.
+
+La navigation contient Dashboard, Live Vision, Image Analysis, Face Processing,
+Model Laboratory, Dataset Laboratory, Events & Alerts et System Settings.
+Live Vision utilise `VisionPipeline` dans un worker Qt séparé et accepte une
+webcam, une vidéo locale ou un flux RTSP/RTSPS. Image Analysis utilise le même
+détecteur local et permet l'export d'une image annotée. Face Processing se
+limite à la détection et au floutage ponctuel, sans identification.
+
+Les modèles sont recherchés localement dans `doombreaker/model/weights/` et
+aucun téléchargement automatique n'est effectué. Les datasets de la page
+Dataset Laboratory sont copiés depuis le disque local. La configuration est
+persistée en JSON dans `%LOCALAPPDATA%\\DoomBreaker` sous Windows, ou dans
+`~/.doombreaker` ailleurs. Le mode CPU est le choix par défaut.
+
+La fenêtre et les services desktop sont testés sans webcam ni poids YOLO réel.
+La mesure de détection sur matériel Windows et l'interface avec un modèle réel
+restent à valider sur une machine équipée de ces ressources.
+
 ### Jeux de données et entraînement (v1)
 
 La liste autorisée est dans [`doombreaker/model/sources.yaml`](doombreaker/model/sources.yaml) : **seules les entrées avec `download: true` sont récupérées**, et toute entrée sans licence fait échouer la chaîne.

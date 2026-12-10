@@ -25,6 +25,7 @@ training = [
 ]
 desktop = [
   "PySide6>=6.6,<7",
+  "opencv-python>=4.8,<5",
 ]
 dev = [
   "pytest>=8,<9",
@@ -38,6 +39,7 @@ all = [
 [project.scripts]
 doombreaker-vision = "doombreaker.vision.__main__:main"
 doombreaker-dashboard = "doombreaker.interface.__main__:main"
+doombreaker-desktop = "doombreaker.app.desktop:run"
 
 [tool.setuptools.packages.find]
 include = ["doombreaker*"]
