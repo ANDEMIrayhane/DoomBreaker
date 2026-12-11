@@ -55,7 +55,7 @@ Une capture générée depuis la vraie fenêtre Qt est fournie dans `phase3_cont
 ## Fonctionnalités partielles
 
 - Live Vision est intégré au moteur, mais l'affichage dépend d'OpenCV et d'un modèle local compatible.
-- La liste des classes d'un modèle est affichée après chargement du backend dans les futures itérations ; la version actuelle expose le chemin, le format et la taille.
+- La liste des classes d'un modèle est affichée après chargement du backend dans un worker Qt ; le catalogue expose aussi le chemin, le format et la taille.
 - Events & Alerts couvre la lecture et le filtrage de base du journal. Les filtres avancés par date et classe restent à enrichir.
 - Dataset Laboratory fournit l'import local et la liste des images. Les annotations, licences détaillées et préparation train/val/test restent à développer.
 
