@@ -66,6 +66,14 @@ class Detector:
         self.max_detections = int(max_detections)
         self._model = YOLO(str(path))
 
+    @property
+    def class_names(self) -> tuple[str, ...]:
+        """Retourne les noms de classes exposés par le modèle chargé."""
+        names = getattr(self._model, "names", {}) or {}
+        if isinstance(names, dict):
+            return tuple(str(names[index]) for index in sorted(names))
+        return tuple(str(name) for name in names)
+
     def detect(self, frame: Any) -> list[Detection]:
         """Détecte les objets d'une image et retourne une liste de détections."""
         timestamp = utc_now()

@@ -125,9 +125,15 @@ dépendances. Le lancement se fait ensuite avec `scripts\\run_desktop.bat`.
 La navigation contient Dashboard, Live Vision, Image Analysis, Face Processing,
 Model Laboratory, Dataset Laboratory, Events & Alerts et System Settings.
 Live Vision utilise `VisionPipeline` dans un worker Qt séparé et accepte une
-webcam, une vidéo locale ou un flux RTSP/RTSPS. Image Analysis utilise le même
-détecteur local et permet l'export d'une image annotée. Face Processing se
-limite à la détection et au floutage ponctuel, sans identification.
+webcam, une vidéo locale ou un flux RTSP/RTSPS. Image Analysis charge le
+détecteur local et exécute l'inférence dans un worker Qt séparé, puis affiche
+les boîtes, classes et scores dans un tableau et permet l'export de l'image
+annotée. Face Processing exécute aussi la détection et le floutage ponctuel
+hors du thread graphique, sans identification.
+
+Model Laboratory peut charger le modèle local sélectionné et afficher les
+classes réellement exposées par ses poids. Le chargement n'est pas simulé et
+aucun fichier distant n'est récupéré automatiquement.
 
 Les modèles sont recherchés localement dans `doombreaker/model/weights/` et
 aucun téléchargement automatique n'est effectué. Les datasets de la page

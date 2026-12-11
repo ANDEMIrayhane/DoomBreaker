@@ -131,6 +131,90 @@ class VisionWorker(QObject):
         self.stop_requested.set()
 
 
+class ImageAnalysisWorker(QObject):
+    """Charge le modèle et analyse une image hors du thread graphique."""
+
+    result = Signal(object, object, object)
+    error = Signal(str)
+    finished = Signal()
+
+    def __init__(self, image: Any, model_service: ModelService, config: AppConfig) -> None:
+        super().__init__()
+        self.image = image
+        self.model_service = model_service
+        self.config = config
+
+    @Slot()
+    def run(self) -> None:
+        try:
+            if not self.config.model_path:
+                raise ValueError("Sélectionnez un modèle local dans Model Laboratory.")
+            detector = self.model_service.detector(
+                Path(self.config.model_path),
+                self.config.confidence,
+                self.config.iou,
+                self.config.device,
+            )
+            annotated, detections = ImageAnalysisService().analyze(self.image, detector)
+            classes = tuple(getattr(detector, "class_names", ()))
+            self.result.emit(annotated, detections, classes)
+        except Exception as exc:
+            self.error.emit(f"{type(exc).__name__}: {exc}")
+        finally:
+            self.finished.emit()
+
+
+class ModelLoadWorker(QObject):
+    """Charge un modèle local hors du thread graphique."""
+
+    loaded = Signal(object)
+    error = Signal(str)
+    finished = Signal()
+
+    def __init__(self, model_service: ModelService, config: AppConfig, path: Path) -> None:
+        super().__init__()
+        self.model_service = model_service
+        self.config = config
+        self.path = path
+
+    @Slot()
+    def run(self) -> None:
+        try:
+            detector = self.model_service.detector(
+                self.path,
+                self.config.confidence,
+                self.config.iou,
+                self.config.device,
+            )
+            self.loaded.emit(tuple(getattr(detector, "class_names", ())))
+        except Exception as exc:
+            self.error.emit(f"{type(exc).__name__}: {exc}")
+        finally:
+            self.finished.emit()
+
+
+class FaceProcessingWorker(QObject):
+    """Détecte et anonymise une image hors du thread graphique."""
+
+    result = Signal(object, object, object)
+    error = Signal(str)
+    finished = Signal()
+
+    def __init__(self, image: Any) -> None:
+        super().__init__()
+        self.image = image
+
+    @Slot()
+    def run(self) -> None:
+        try:
+            result, count, boxes = FaceProcessingService().process(self.image, anonymize=True)
+            self.result.emit(result, count, boxes)
+        except Exception as exc:
+            self.error.emit(f"{type(exc).__name__}: {exc}")
+        finally:
+            self.finished.emit()
+
+
 class DashboardPage(QWidget):
     def __init__(self) -> None:
         super().__init__()
@@ -205,17 +289,19 @@ class ImageAnalysisPage(QWidget):
         self.window = window
         self.image: Any | None = None
         self.result: Any | None = None
+        self.analysis_thread: QThread | None = None
+        self.analysis_worker: ImageAnalysisWorker | None = None
         layout = QVBoxLayout(self)
         title = QLabel("Image Analysis")
         title.setObjectName("pageTitle")
         layout.addWidget(title)
         actions = QHBoxLayout()
         open_button = QPushButton("Importer une image")
-        analyze_button = QPushButton("Analyser")
-        analyze_button.setObjectName("primary")
+        self.analyze_button = QPushButton("Analyser")
+        self.analyze_button.setObjectName("primary")
         export_button = QPushButton("Exporter l'image annotée")
         actions.addWidget(open_button)
-        actions.addWidget(analyze_button)
+        actions.addWidget(self.analyze_button)
         actions.addWidget(export_button)
         actions.addStretch()
         layout.addLayout(actions)
@@ -228,7 +314,7 @@ class ImageAnalysisPage(QWidget):
         self.table.setHorizontalHeaderLabels(["Classe", "Confiance", "x1", "y1", "x2 / y2"])
         layout.addWidget(self.table)
         open_button.clicked.connect(self.open_image)
-        analyze_button.clicked.connect(self.analyze)
+        self.analyze_button.clicked.connect(self.analyze)
         export_button.clicked.connect(self.export)
 
     def open_image(self) -> None:
@@ -248,18 +334,61 @@ class ImageAnalysisPage(QWidget):
         if self.image is None:
             self.window.error("Importez une image avant l'analyse")
             return
+        if self.analysis_thread is not None:
+            return
         try:
-            detector = self.window.current_detector()
-            self.result, detections = ImageAnalysisService().analyze(self.image.copy(), detector)
-            self.table.setRowCount(len(detections))
-            for row, detection in enumerate(detections):
-                x1, y1, x2, y2 = detection.bbox
-                values = [detection.label, f"{detection.confidence:.3f}", f"{x1:.1f}", f"{y1:.1f}", f"{x2:.1f} / {y2:.1f}"]
-                for col, value in enumerate(values):
-                    self.table.setItem(row, col, QTableWidgetItem(value))
-            self.preview.setPixmap(frame_to_pixmap(self.result).scaled(self.preview.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            if not self.window.config.model_path:
+                raise ValueError("Sélectionnez un modèle local dans Model Laboratory.")
+            self.analyze_button.setEnabled(False)
+            self.analysis_thread = QThread(self)
+            self.analysis_worker = ImageAnalysisWorker(
+                self.image.copy(), self.window.model_service, self.window.config
+            )
+            self.analysis_worker.moveToThread(self.analysis_thread)
+            self.analysis_thread.started.connect(self.analysis_worker.run)
+            self.analysis_worker.result.connect(self._analysis_result)
+            self.analysis_worker.error.connect(self.window.error)
+            self.analysis_worker.finished.connect(self.analysis_thread.quit)
+            self.analysis_worker.finished.connect(self.analysis_worker.deleteLater)
+            self.analysis_thread.finished.connect(self._analysis_finished)
+            self.analysis_thread.start()
         except Exception as exc:
+            self.analyze_button.setEnabled(True)
             self.window.error(str(exc))
+
+    @Slot(object, object, object)
+    def _analysis_result(self, image: Any, detections: Any, classes: Any) -> None:
+        self.result = image
+        self.table.setRowCount(len(detections))
+        for row, detection in enumerate(detections):
+            x1, y1, x2, y2 = detection.bbox
+            values = [
+                detection.label,
+                f"{detection.confidence:.3f}",
+                f"{x1:.1f}",
+                f"{y1:.1f}",
+                f"{x2:.1f} / {y2:.1f}",
+            ]
+            for col, value in enumerate(values):
+                self.table.setItem(row, col, QTableWidgetItem(value))
+        self.preview.setPixmap(
+            frame_to_pixmap(self.result).scaled(
+                self.preview.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation
+            )
+        )
+        self.window.statusBar().showMessage(
+            f"Analyse terminée · {len(detections)} détection(s) · "
+            f"{len(classes)} classe(s) disponible(s)",
+            5000,
+        )
+
+    @Slot()
+    def _analysis_finished(self) -> None:
+        if self.analysis_thread is not None:
+            self.analysis_thread.deleteLater()
+        self.analysis_thread = None
+        self.analysis_worker = None
+        self.analyze_button.setEnabled(True)
 
     def export(self) -> None:
         if self.result is None:
@@ -277,6 +406,8 @@ class FacePage(QWidget):
         self.window = window
         self.image: Any | None = None
         self.result: Any | None = None
+        self.face_thread: QThread | None = None
+        self.face_worker: FaceProcessingWorker | None = None
         layout = QVBoxLayout(self)
         title = QLabel("Face Processing")
         title.setObjectName("pageTitle")
@@ -286,11 +417,11 @@ class FacePage(QWidget):
         layout.addWidget(note)
         actions = QHBoxLayout()
         open_button = QPushButton("Importer une image")
-        process_button = QPushButton("Détecter et flouter")
-        process_button.setObjectName("primary")
+        self.process_button = QPushButton("Détecter et flouter")
+        self.process_button.setObjectName("primary")
         export_button = QPushButton("Exporter")
         actions.addWidget(open_button)
-        actions.addWidget(process_button)
+        actions.addWidget(self.process_button)
         actions.addWidget(export_button)
         actions.addStretch()
         layout.addLayout(actions)
@@ -302,7 +433,7 @@ class FacePage(QWidget):
         self.count = QLabel("Visages détectés : —")
         layout.addWidget(self.count)
         open_button.clicked.connect(self.open_image)
-        process_button.clicked.connect(self.process)
+        self.process_button.clicked.connect(self.process)
         export_button.clicked.connect(self.export)
 
     def open_image(self) -> None:
@@ -319,12 +450,42 @@ class FacePage(QWidget):
         if self.image is None:
             self.window.error("Importez une image avant le traitement")
             return
+        if self.face_thread is not None:
+            return
         try:
-            self.result, count, _ = FaceProcessingService().process(self.image, anonymize=True)
-            self.count.setText(f"Visages détectés : {count} · anonymisation active")
-            self.preview.setPixmap(frame_to_pixmap(self.result).scaled(self.preview.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            self.process_button.setEnabled(False)
+            self.face_thread = QThread(self)
+            self.face_worker = FaceProcessingWorker(self.image.copy())
+            self.face_worker.moveToThread(self.face_thread)
+            self.face_thread.started.connect(self.face_worker.run)
+            self.face_worker.result.connect(self._face_result)
+            self.face_worker.error.connect(self.window.error)
+            self.face_worker.finished.connect(self.face_thread.quit)
+            self.face_worker.finished.connect(self.face_worker.deleteLater)
+            self.face_thread.finished.connect(self._face_finished)
+            self.face_thread.start()
         except Exception as exc:
+            self.process_button.setEnabled(True)
             self.window.error(str(exc))
+
+    @Slot(object, object, object)
+    def _face_result(self, image: Any, count: int, boxes: Any) -> None:
+        self.result = image
+        self.count.setText(f"Visages détectés : {count} · anonymisation active")
+        self.preview.setPixmap(
+            frame_to_pixmap(self.result).scaled(
+                self.preview.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation
+            )
+        )
+        self.window.statusBar().showMessage(f"{count} visage(s) localisé(s)", 5000)
+
+    @Slot()
+    def _face_finished(self) -> None:
+        if self.face_thread is not None:
+            self.face_thread.deleteLater()
+        self.face_thread = None
+        self.face_worker = None
+        self.process_button.setEnabled(True)
 
     def export(self) -> None:
         if self.result is None:
@@ -340,6 +501,8 @@ class ModelsPage(QWidget):
     def __init__(self, window: "MainWindow") -> None:
         super().__init__()
         self.window = window
+        self.load_thread: QThread | None = None
+        self.load_worker: ModelLoadWorker | None = None
         layout = QVBoxLayout(self)
         title = QLabel("Model Laboratory")
         title.setObjectName("pageTitle")
@@ -350,14 +513,20 @@ class ModelsPage(QWidget):
         actions = QHBoxLayout()
         refresh = QPushButton("Actualiser")
         choose = QPushButton("Sélectionner le modèle")
+        self.load = QPushButton("Charger et afficher les classes")
         actions.addWidget(refresh)
         actions.addWidget(choose)
+        actions.addWidget(self.load)
         actions.addStretch()
         layout.addLayout(actions)
         self.list = QListWidget()
         layout.addWidget(self.list)
+        self.classes = QLabel("Classes disponibles : —")
+        self.classes.setObjectName("muted")
+        layout.addWidget(self.classes)
         refresh.clicked.connect(self.refresh)
         choose.clicked.connect(self.choose)
+        self.load.clicked.connect(self.load_model)
         self.refresh()
 
     def refresh(self) -> None:
@@ -375,6 +544,41 @@ class ModelsPage(QWidget):
             self.window.config.model_path = item.data(Qt.UserRole)
             self.window.save_config()
             self.window.dashboard.update_state(model=Path(self.window.config.model_path).name)
+
+    def load_model(self) -> None:
+        if self.load_thread is not None:
+            return
+        if not self.window.config.model_path:
+            self.window.error("Sélectionnez un modèle local avant le chargement")
+            return
+        self.load.setEnabled(False)
+        self.load_thread = QThread(self)
+        self.load_worker = ModelLoadWorker(
+            self.window.model_service,
+            self.window.config,
+            Path(self.window.config.model_path),
+        )
+        self.load_worker.moveToThread(self.load_thread)
+        self.load_thread.started.connect(self.load_worker.run)
+        self.load_worker.loaded.connect(self._show_classes)
+        self.load_worker.error.connect(self.window.error)
+        self.load_worker.finished.connect(self.load_thread.quit)
+        self.load_worker.finished.connect(self.load_worker.deleteLater)
+        self.load_thread.finished.connect(self._load_finished)
+        self.load_thread.start()
+
+    @Slot(object)
+    def _show_classes(self, classes: Any) -> None:
+        names = ", ".join(classes) if classes else "aucune classe exposée"
+        self.classes.setText(f"Classes disponibles : {names}")
+
+    @Slot()
+    def _load_finished(self) -> None:
+        if self.load_thread is not None:
+            self.load_thread.deleteLater()
+        self.load_thread = None
+        self.load_worker = None
+        self.load.setEnabled(True)
 
 
 class DatasetPage(QWidget):
@@ -605,6 +809,11 @@ class MainWindow(QMainWindow):
         if self.thread is not None and self.thread.isRunning():
             if not self.thread.wait(3000):
                 self.error("Arrêt du Vision Engine en cours ; fermeture annulée")
+                event.ignore()
+                return
+        for thread in (self.image.analysis_thread, self.face.face_thread, self.models.load_thread):
+            if thread is not None and thread.isRunning() and not thread.wait(3000):
+                self.error("Une opération de modèle est encore en cours ; fermeture annulée")
                 event.ignore()
                 return
         self.save_config()

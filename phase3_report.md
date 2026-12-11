@@ -27,9 +27,9 @@ Le mode CPU est sélectionné par défaut. Aucun modèle ou dataset n'est télé
 
 - **Dashboard** : affiche l'état du moteur, du modèle, de la source, des événements, des détections, du FPS et de la latence lorsqu'ils sont disponibles. Les valeurs initiales restent vides.
 - **Live Vision** : accepte webcam, fichier local et RTSP/RTSPS. Le traitement utilise `VisionPipeline` dans un `QThread`, avec détection, tracking, journalisation, annotations et arrêt demandé par l'utilisateur.
-- **Image Analysis** : importe une image, utilise le détecteur local sélectionné, affiche les boîtes, scores et coordonnées, puis exporte l'image annotée.
-- **Face Processing** : détecte les visages avec le classifieur local OpenCV et applique un floutage par défaut. Aucun module d'identification ou de gabarit biométrique n'est fourni.
-- **Model Laboratory** : liste les poids locaux `.pt`, `.onnx` et `.engine`, affiche leur taille et leur chemin, et permet de sélectionner un modèle.
+- **Image Analysis** : importe une image, charge le détecteur local sélectionné dans un worker Qt, affiche les boîtes, scores et coordonnées dans un tableau, puis exporte l'image annotée.
+- **Face Processing** : détecte les visages avec le classifieur local OpenCV dans un worker Qt et applique un floutage par défaut. Aucun module d'identification ou de gabarit biométrique n'est fourni.
+- **Model Laboratory** : liste les poids locaux `.pt`, `.onnx` et `.engine`, affiche leur taille et leur chemin, permet de sélectionner un modèle et charge ses classes dans un worker Qt.
 - **Dataset Laboratory** : importe des images locales dans le répertoire configuré. Il ne télécharge pas de dataset et ne lance pas d'entraînement fictif.
 - **Events & Alerts** : lit le journal JSONL réel produit par le Vision Engine et affiche les événements récents.
 - **System Settings** : persiste la source, les seuils, le périphérique, les répertoires et la taille de l'historique dans un fichier JSON local.
@@ -46,9 +46,9 @@ Commande exécutée en mode Qt sans écran :
 QT_QPA_PLATFORM=offscreen python3 -m pytest -q
 ```
 
-Résultat : **40 tests passés**.
+Résultat : **42 tests passés**.
 
-Les nouveaux tests couvrent la persistance de configuration, l'import local d'images, la découverte de modèles et la construction de la fenêtre avec ses huit pages. Les 36 tests précédents restent actifs.
+Les tests couvrent la persistance de configuration, l'import local d'images, la découverte de modèles, l'analyse annotée avec un détecteur injecté, l'arrêt du worker et la construction de la fenêtre avec ses huit pages. Les tests précédents restent actifs.
 
 Une capture générée depuis la vraie fenêtre Qt est fournie dans `phase3_control_center.png`.
 

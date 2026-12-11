@@ -9,7 +9,8 @@ from PySide6.QtWidgets import QApplication
 
 from doombreaker.app.config import AppConfig, ConfigStore
 from doombreaker.app.desktop import MainWindow, VisionWorker
-from doombreaker.app.services import DatasetService, ModelService
+from doombreaker.app.services import DatasetService, ImageAnalysisService, ModelService
+from doombreaker.vision.events import Detection
 
 
 @pytest.fixture(scope="module")
@@ -64,3 +65,18 @@ def test_vision_worker_stop_sets_requested_flag(tmp_path: Path) -> None:
     assert not worker.stop_requested.is_set()
     worker.stop()
     assert worker.stop_requested.is_set()
+
+
+def test_image_analysis_service_returns_detections_and_annotation() -> None:
+    image = np.zeros((40, 40, 3), dtype=np.uint8)
+
+    class FakeDetector:
+        def detect(self, frame: np.ndarray) -> list[Detection]:
+            assert frame is image
+            return [Detection("drone", 0.91, (5.0, 6.0, 20.0, 22.0))]
+
+    annotated, detections = ImageAnalysisService().analyze(image, FakeDetector())
+    assert detections[0].label == "drone"
+    assert detections[0].confidence == 0.91
+    assert annotated.shape == image.shape
+    assert np.any(annotated != 0)
