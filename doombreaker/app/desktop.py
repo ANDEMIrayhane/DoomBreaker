@@ -40,7 +40,13 @@ from ..vision.camera import create_source
 from ..vision.events import DEFAULT_EVENT_LOG_PATH, EventLog
 from ..vision.pipeline import ProcessedFrame, VisionPipeline, annotate_frame
 from .config import AppConfig, ConfigStore
-from .services import DatasetService, FaceProcessingService, ImageAnalysisService, ModelInfo, ModelService
+from .services import (
+    DatasetService,
+    FaceProcessingService,
+    ImageAnalysisService,
+    ModelInfo,
+    ModelService,
+)
 
 
 DARK_STYLE = """
@@ -110,7 +116,7 @@ class VisionWorker(QObject):
             if not self.config.model_path:
                 raise ValueError("Sélectionnez un modèle local dans Model Laboratory.")
             model_path = Path(self.config.model_path)
-            detector = self.model_service.detector(
+            detector = self.model_service.engine(
                 model_path, self.config.confidence, self.config.iou, self.config.device
             )
             source = create_source(self.source_value, reconnect_delay=0.5, max_reconnect_attempts=5)
@@ -149,7 +155,7 @@ class ImageAnalysisWorker(QObject):
         try:
             if not self.config.model_path:
                 raise ValueError("Sélectionnez un modèle local dans Model Laboratory.")
-            detector = self.model_service.detector(
+            detector = self.model_service.engine(
                 Path(self.config.model_path),
                 self.config.confidence,
                 self.config.iou,
@@ -180,7 +186,7 @@ class ModelLoadWorker(QObject):
     @Slot()
     def run(self) -> None:
         try:
-            detector = self.model_service.detector(
+            detector = self.model_service.engine(
                 self.path,
                 self.config.confidence,
                 self.config.iou,
@@ -310,8 +316,10 @@ class ImageAnalysisPage(QWidget):
         self.preview.setMinimumSize(720, 420)
         self.preview.setStyleSheet("background:#060a0e; border:1px solid #284352; border-radius:8px;")
         layout.addWidget(self.preview, 1)
-        self.table = QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels(["Classe", "Confiance", "x1", "y1", "x2 / y2"])
+        self.table = QTableWidget(0, 6)
+        self.table.setHorizontalHeaderLabels(
+            ["Classe", "Confiance", "Statut", "x1", "y1", "x2 / y2"]
+        )
         layout.addWidget(self.table)
         open_button.clicked.connect(self.open_image)
         self.analyze_button.clicked.connect(self.analyze)
@@ -365,6 +373,7 @@ class ImageAnalysisPage(QWidget):
             values = [
                 detection.label,
                 f"{detection.confidence:.3f}",
+                detection.assessment or "—",
                 f"{x1:.1f}",
                 f"{y1:.1f}",
                 f"{x2:.1f} / {y2:.1f}",
@@ -532,7 +541,10 @@ class ModelsPage(QWidget):
     def refresh(self) -> None:
         self.list.clear()
         for info in self.window.model_service.list_models():
-            item = QListWidgetItem(f"{info.name} · {info.size_bytes / 1_000_000:.1f} MB · {info.path}")
+            profile = f" · profil: {info.profile.name}" if info.profile else " · profil: non défini"
+            item = QListWidgetItem(
+                f"{info.name} · {info.size_bytes / 1_000_000:.1f} MB{profile} · {info.path}"
+            )
             item.setData(Qt.UserRole, str(info.path))
             self.list.addItem(item)
         if self.list.count() == 0:
@@ -625,8 +637,10 @@ class EventsPage(QWidget):
         title = QLabel("Events & Alerts")
         title.setObjectName("pageTitle")
         layout.addWidget(title)
-        self.table = QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels(["Heure", "Source", "Image", "Classe(s)", "Confiance max"])
+        self.table = QTableWidget(0, 6)
+        self.table.setHorizontalHeaderLabels(
+            ["Heure", "Source", "Image", "Classe(s)", "Statut(s)", "Confiance max"]
+        )
         layout.addWidget(self.table)
         refresh = QPushButton("Actualiser le journal")
         layout.addWidget(refresh)
@@ -641,8 +655,18 @@ class EventsPage(QWidget):
                 row = self.table.rowCount()
                 self.table.insertRow(row)
                 labels = ", ".join(d.label for d in event.detections) or "aucune"
+                assessments = ", ".join(
+                    d.assessment or "—" for d in event.detections
+                ) or "—"
                 confidence = max((d.confidence for d in event.detections), default=0.0)
-                values = [event.timestamp.isoformat(), event.source, str(event.frame), labels, f"{confidence:.2f}"]
+                values = [
+                    event.timestamp.isoformat(),
+                    event.source,
+                    str(event.frame),
+                    labels,
+                    assessments,
+                    f"{confidence:.2f}",
+                ]
                 for col, value in enumerate(values):
                     self.table.setItem(row, col, QTableWidgetItem(value))
         except Exception as exc:
@@ -750,7 +774,12 @@ class MainWindow(QMainWindow):
     def current_detector(self) -> Any:
         if not self.config.model_path:
             raise ValueError("Sélectionnez un modèle dans Model Laboratory.")
-        return self.model_service.detector(Path(self.config.model_path), self.config.confidence, self.config.iou, self.config.device)
+        return self.model_service.engine(
+            Path(self.config.model_path),
+            self.config.confidence,
+            self.config.iou,
+            self.config.device,
+        )
 
     @Slot(str)
     def start_vision(self, source_value: str) -> None:

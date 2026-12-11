@@ -8,7 +8,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from ..model.profiles import ModelProfile, load_model_profile
 from ..vision.detector import Detector
+from ..vision.drone_engine import DroneDetectionConfig, DroneDetectionEngine
 from ..vision.events import Detection
 from ..vision.pipeline import PipelineError, annotate_frame
 
@@ -21,6 +23,7 @@ class ModelInfo:
     size_bytes: int
     modified_at: datetime
     suffix: str
+    profile: ModelProfile | None = None
 
     @property
     def name(self) -> str:
@@ -45,9 +48,10 @@ class ModelService:
                     found[str(path)] = ModelInfo(
                         path=path,
                         size_bytes=stat.st_size,
-                        modified_at=datetime.fromtimestamp(stat.st_mtime),
-                        suffix=path.suffix.lower(),
-                    )
+                    modified_at=datetime.fromtimestamp(stat.st_mtime),
+                    suffix=path.suffix.lower(),
+                    profile=load_model_profile(path),
+                )
         return sorted(found.values(), key=lambda item: item.name.lower())
 
     def detector(self, path: Path, confidence: float, iou: float, device: str) -> Detector:
@@ -63,6 +67,17 @@ class ModelService:
 
     def clear_cache(self) -> None:
         self._detectors.clear()
+
+    def engine(
+        self, path: Path, confidence: float, iou: float, device: str
+    ) -> DroneDetectionEngine:
+        """Construit l'adaptateur spécialisé à partir d'un poids local."""
+        detector = self.detector(path, confidence, iou, device)
+        profile = load_model_profile(path)
+        config = DroneDetectionConfig(
+            drone_labels=profile.target_labels if profile else ("drone", "uav"),
+        )
+        return DroneDetectionEngine(detector, config)
 
 
 class ImageAnalysisService:
@@ -93,7 +108,9 @@ class FaceProcessingService:
             self._classifier = classifier
         return self._classifier
 
-    def process(self, image: Any, anonymize: bool = True) -> tuple[Any, int, tuple[tuple[int, int, int, int], ...]]:
+    def process(
+        self, image: Any, anonymize: bool = True
+    ) -> tuple[Any, int, tuple[tuple[int, int, int, int], ...]]:
         if image is None:
             raise ValueError("image absente")
         import cv2
@@ -124,15 +141,27 @@ class DatasetService:
             raise ValueError("format d'image non supporté")
         destination = self.root / source.name
         if destination.exists():
-            destination = self.root / f"{source.stem}_{source.stat().st_size}{source.suffix.lower()}"
+            destination = self.root / (
+                f"{source.stem}_{source.stat().st_size}{source.suffix.lower()}"
+            )
         shutil.copy2(source, destination)
         return destination
 
     def list_images(self) -> list[Path]:
         return sorted(
-            (path for path in self.root.iterdir() if path.is_file() and path.suffix.lower() in self.SUPPORTED),
+            (
+                path
+                for path in self.root.iterdir()
+                if path.is_file() and path.suffix.lower() in self.SUPPORTED
+            ),
             key=lambda path: path.name.lower(),
         )
 
 
-__all__ = ["DatasetService", "FaceProcessingService", "ImageAnalysisService", "ModelInfo", "ModelService"]
+__all__ = [
+    "DatasetService",
+    "FaceProcessingService",
+    "ImageAnalysisService",
+    "ModelInfo",
+    "ModelService",
+]

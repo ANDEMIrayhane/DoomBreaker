@@ -37,6 +37,7 @@ class Detection:
     bbox: BBox
     timestamp: datetime = field(default_factory=utc_now)
     track_id: int | None = None
+    assessment: str | None = None
 
     def __post_init__(self) -> None:
         if len(self.bbox) != 4:
@@ -51,6 +52,7 @@ class Detection:
             "bbox": list(self.bbox),
             "timestamp": self.timestamp.isoformat(),
             "track_id": self.track_id,
+            "assessment": self.assessment,
         }
 
     @classmethod
@@ -61,6 +63,7 @@ class Detection:
             bbox=tuple(float(v) for v in data["bbox"]),  # type: ignore[arg-type]
             timestamp=datetime.fromisoformat(str(data["timestamp"])),
             track_id=data.get("track_id"),
+            assessment=data.get("assessment"),
         )
 
     def with_track_id(self, track_id: int) -> Detection:

@@ -33,6 +33,17 @@ def test_detection_from_dict_without_track_id() -> None:
     assert Detection.from_dict(data).track_id is None
 
 
+def test_detection_assessment_roundtrip() -> None:
+    detection = Detection(
+        label="drone",
+        confidence=0.91,
+        bbox=(1.0, 2.0, 3.0, 4.0),
+        assessment="confirmed",
+    )
+    restored = Detection.from_dict(detection.to_dict())
+    assert restored.assessment == "confirmed"
+
+
 def test_event_json_roundtrip() -> None:
     event = Event(
         detections=(make_detection(), make_detection("drone", track_id=2)),

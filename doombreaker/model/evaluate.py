@@ -24,9 +24,13 @@ from .train import OUTPUT_WEIGHTS, SEED, require_ultralytics, verify_test_split
 def metrics_to_dict(results: Any, test_sha256: str) -> dict[str, Any]:
     """Extrait les métriques Ultralytics dans un dictionnaire sérialisable."""
     values = dict(results.results_dict)
+    precision = float(values.get("metrics/precision(B)", 0.0))
+    recall = float(values.get("metrics/recall(B)", 0.0))
+    f1 = 2.0 * precision * recall / (precision + recall) if precision + recall else 0.0
     return {
-        "precision": float(values.get("metrics/precision(B)", 0.0)),
-        "rappel": float(values.get("metrics/recall(B)", 0.0)),
+        "precision": precision,
+        "rappel": recall,
+        "f1": f1,
         "map50": float(values.get("metrics/mAP50(B)", 0.0)),
         "map50_95": float(values.get("metrics/mAP50-95(B)", 0.0)),
         "graine": SEED,
@@ -86,10 +90,14 @@ def write_confusion_png(names: list[str], values: list[list[int]]) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--weights", type=Path, default=OUTPUT_WEIGHTS, help="poids entraînés à évaluer")
+    parser.add_argument(
+        "--weights", type=Path, default=OUTPUT_WEIGHTS, help="poids entraînés à évaluer"
+    )
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--batch", type=int, default=16)
-    parser.add_argument("--dry-run", action="store_true", help="vérifie les préconditions sans évaluer")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="vérifie les préconditions sans évaluer"
+    )
     args = parser.parse_args(argv)
 
     load_sources()  # valide notamment la présence d'une licence pour chaque source
@@ -117,7 +125,9 @@ def main(argv: list[str] | None = None) -> int:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     metrics = metrics_to_dict(results, test_sha256)
     metrics_path = RESULTS_DIR / "metriques.json"
-    metrics_path.write_text(json.dumps(metrics, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    metrics_path.write_text(
+        json.dumps(metrics, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
 
     names, values = confusion_matrix(results)
     csv_path = write_confusion_csv(names, values)
