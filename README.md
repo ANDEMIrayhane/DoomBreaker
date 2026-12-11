@@ -145,6 +145,33 @@ La fenêtre et les services desktop sont testés sans webcam ni poids YOLO réel
 La mesure de détection sur matériel Windows et l'interface avec un modèle réel
 restent à valider sur une machine équipée de ces ressources.
 
+### Moteur spécialisé de détection de drones (Phase 4)
+
+La branche `feature/v3-drone-detection` ajoute `DroneDetectionEngine`, compatible
+avec `VisionPipeline`. Il conserve les détections du modèle et leur attribue un
+statut opérationnel : `confirmed`, `uncertain` ou `potential_false_positive`.
+Ces statuts sont basés sur la classe et le score du modèle ; ils ne remplacent
+pas une évaluation sur un jeu sol-air annoté.
+
+Les poids restent locaux. Un profil facultatif peut être placé à côté d'un
+poids sous `specialized.pt.doombreaker.json` ou
+`specialized.doombreaker.json` :
+
+```json
+{
+  "name": "Drone local",
+  "target_labels": ["drone"],
+  "dataset": "jeu évalué",
+  "license": "licence vérifiée",
+  "evaluation_status": "not_evaluated"
+}
+```
+
+Model Laboratory charge les classes dans un worker Qt et affiche le profil
+local. Les modules `doombreaker.model.metrics` et
+`doombreaker.model.runtime` préparent les mesures de précision, rappel, F1,
+mAP, FPS, latence et allocations Python sur des données fournies localement.
+
 ### Jeux de données et entraînement (v1)
 
 La liste autorisée est dans [`doombreaker/model/sources.yaml`](doombreaker/model/sources.yaml) : **seules les entrées avec `download: true` sont récupérées**, et toute entrée sans licence fait échouer la chaîne.
