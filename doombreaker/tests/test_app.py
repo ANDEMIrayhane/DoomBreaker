@@ -8,7 +8,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from doombreaker.app.config import AppConfig, ConfigStore
-from doombreaker.app.desktop import MainWindow
+from doombreaker.app.desktop import MainWindow, VisionWorker
 from doombreaker.app.services import DatasetService, ModelService
 
 
@@ -57,3 +57,10 @@ def test_main_window_has_required_pages(qapp: QApplication, tmp_path: Path) -> N
     assert window.stack.count() == 8
     assert window.config_store.path == tmp_path / "config.json"
     window.close()
+
+
+def test_vision_worker_stop_sets_requested_flag(tmp_path: Path) -> None:
+    worker = VisionWorker("test-source", ModelService([tmp_path]), AppConfig.default(tmp_path), tmp_path / "events.jsonl")
+    assert not worker.stop_requested.is_set()
+    worker.stop()
+    assert worker.stop_requested.is_set()

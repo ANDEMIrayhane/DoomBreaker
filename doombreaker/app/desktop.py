@@ -566,6 +566,7 @@ class MainWindow(QMainWindow):
         self.worker.status.connect(self.statusBar().showMessage)
         self.worker.error.connect(self.error)
         self.worker.finished.connect(self._vision_finished)
+        self.worker.finished.connect(self.worker.deleteLater)
         self.worker.finished.connect(self.thread.quit)
         self.thread.finished.connect(self._clear_worker)
         self.dashboard.update_state(vision="RUNNING", source=source_value, model=Path(self.config.model_path).name if self.config.model_path else "—")
@@ -601,9 +602,11 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: Any) -> None:
         self.stop_vision()
-        if self.thread is not None:
-            self.thread.quit()
-            self.thread.wait(3000)
+        if self.thread is not None and self.thread.isRunning():
+            if not self.thread.wait(3000):
+                self.error("Arrêt du Vision Engine en cours ; fermeture annulée")
+                event.ignore()
+                return
         self.save_config()
         event.accept()
 
